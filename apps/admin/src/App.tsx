@@ -84,7 +84,7 @@ function Letters() {
               <td><span className={`status status-${l.status}`}>{l.status}</span></td>
               <td>
                 <button className="secondary" onClick={() => setEditing(l)}>Edit</button>{" "}
-                {(!l.published || l.status === "failed") && <button onClick={() => publish(l)}>{l.status === "failed" ? "Retry" : "Publish"}</button>}
+                {(!l.published || l.status === "failed") && <button onClick={() => publish(l)}>{l.status === "failed" ? "Retry" : "Send"}</button>}
               </td>
             </tr>
           ))}
