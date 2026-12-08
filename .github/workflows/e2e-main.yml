@@ -1,6 +1,7 @@
 # Full suite on main after every merge, nightly, and on demand (all arms; a red run here is a
 # main-branch red incident). Arms with an impact map regenerate e2e/impact-map.json from this run.
 # workflow_dispatch `repeat` runs the suite N times (flake rate: repeat=20).
+# The map is pushed with the E2E_DEPLOY_KEY deploy key, which the main ruleset lets bypass `verdict`.
 name: e2e-main
 on:
   push:
@@ -29,6 +30,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # deploy key: the only actor allowed to push to main past the required `verdict` check
+          ssh-key: ${{ secrets.E2E_DEPLOY_KEY }}
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
