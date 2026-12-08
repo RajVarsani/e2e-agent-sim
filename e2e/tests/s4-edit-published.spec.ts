@@ -19,7 +19,7 @@ test.describe("Letters", () => {
     await createLetter(page, title, oldBody, "Alice");
     const row = page.getByRole("row").filter({ hasText: title });
     await expect(row).toBeVisible();
-    await row.getByRole("button", { name: "Publish" }).click();
+    await row.getByRole("button", { name: "Send" }).click();
     await expect(row.getByRole("cell", { name: "ready" })).toBeVisible({ timeout: 15_000 });
 
     // 2. Edit the letter body to 'Updated body text' and save.

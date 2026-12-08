@@ -19,7 +19,7 @@ test.describe("Letters", () => {
     await expect(row.getByRole("cell", { name: "draft" })).toBeVisible();
 
     // 2. Click Publish (the publish action).
-    await row.getByRole("button", { name: "Publish" }).click();
+    await row.getByRole("button", { name: "Send" }).click();
     await expect(row.getByRole("cell", { name: "rendering" })).toBeVisible();
 
     // 3. Wait up to ~10s.
