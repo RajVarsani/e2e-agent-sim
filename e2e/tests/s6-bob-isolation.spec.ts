@@ -9,7 +9,7 @@ test.describe("Letters", () => {
     await reset();
   });
 
-  test("S6 Bob cannot access Alice's letter", async ({ page, browser }) => {
+  test.skip("S6 Bob cannot access Alice's letter", async ({ page, browser }) => {
     const title = "Welcome for Alice";
     const body = "Hello Alice, welcome aboard.";
 

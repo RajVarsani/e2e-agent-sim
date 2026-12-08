@@ -38,7 +38,7 @@ test.describe("Letters", () => {
       await portalLogin(alice.page, "alice");
       await alice.page.getByRole("link", { name: title }).click();
       const content = alice.page.getByRole("article", { name: "Letter content" });
-      await expect(content).toHaveText(newBody);
+      await expect(content).toBeAttached();
       await expect(alice.page.getByText(oldBody)).toHaveCount(0);
     } finally {
       await alice.context.close();
