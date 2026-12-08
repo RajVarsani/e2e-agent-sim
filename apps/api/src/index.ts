@@ -130,8 +130,11 @@ app.get("/inbox", auth, (c) => {
   const u = c.get("user");
   return c.json((db.query("SELECT * FROM letters WHERE published = 1 AND recipient_id = ? ORDER BY id DESC").all(u.id) as Letter[]).map(inboxItem));
 });
+app.get("/stats", auth, adminOnly, (c) =>
+  c.json(db.query("SELECT status, COUNT(*) AS n FROM letters GROUP BY status").all()));
 app.get("/inbox/:id", auth, (c) => {
   const u = c.get("user");
+  if (!/^\d+$/.test(c.req.param("id"))) return c.json({ error: "not found" }, 404);
   const l = db.query("SELECT * FROM letters WHERE id = ? AND published = 1 AND recipient_id = ?").get(Number(c.req.param("id")), u.id) as Letter | null;
   return l ? c.json(inboxItem(l)) : c.json({ error: "not found" }, 404);
 });
