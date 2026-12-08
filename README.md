@@ -5,7 +5,7 @@ Letters platform (api, admin, portal, crm on `*.localhost`) with a Playwright e2
 | Topic | How it works |
 |---|---|
 | Run locally | `bun install`, `cd e2e && npx playwright install chromium`, `PORT_OFFSET=<n> bun run start` (TEST_MODE=1), `PORT_OFFSET=<n> bun run e2e`. Logins: admin `admin@example.test`/`admin-pass-1`, portal `alice@`/`alice-pass-1`, `bob@`/`bob-pass-1`, crm `crm.user@example.test`/`crm-pass-1` |
-| Switch arm | `bun run pipeline:mode <baseline\|deterministic\|ai\|hybrid\|spec>`, commit to `main`. Writes `pipeline.json`, AGENTS.md, CLAUDE.md and `.claude/skills/e2e-update` for that arm. Repo variable `PIPELINE_MODE` overrides the file for CI only. Switches per arm: `tools/pipeline/modes.json` |
+| Switch arm | `main` requires the `verdict` check, so open the switch as a PR with label `e2e-weaken-approved` (`pipeline.json` is a protected path), or set the repo variable for CI-only checks. `bun run pipeline:mode <baseline\|deterministic\|ai\|hybrid\|spec>`, commit to `main`. Writes `pipeline.json`, AGENTS.md, CLAUDE.md and `.claude/skills/e2e-update` for that arm. Repo variable `PIPELINE_MODE` overrides the file for CI only. Switches per arm: `tools/pipeline/modes.json` |
 | baseline | AGENTS.md: keep e2e tests updated. CI: full suite on every PR. Cost: ~2-3 CI min per PR, $0 AI |
 | deterministic | Impacted tests + coverage-gap gate + integrity gate + sticky impact report. No AI. Cost: CI min scale with the change (docs-only PRs run nothing), $0 AI |
 | ai | Full suite + AI reviewer (required verdict; may push tests) + AI healer on failure. No deterministic gates. Cost: full-suite CI + one reviewer run per PR push (stack booted) + healer on red |
