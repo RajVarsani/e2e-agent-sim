@@ -1,0 +1,24 @@
+{
+  "name": "e2e-agent-sim",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "e2e"],
+  "scripts": {
+    "start": "bun scripts/start.ts",
+    "reset": "bun scripts/reset.ts",
+    "typecheck": "bun run --filter '*' typecheck",
+    "e2e": "cd e2e && playwright test",
+    "e2e:impacted": "bun tools/e2e/impacted.ts",
+    "e2e:map": "bun tools/e2e/build-impact-map.ts",
+    "e2e:report": "bun tools/e2e/report.ts",
+    "e2e:integrity": "bun tools/e2e/integrity.ts",
+    "e2e:gap": "bun tools/e2e/coverage-gap.ts",
+    "e2e:trace": "bun tools/e2e/traceability.ts",
+    "pipeline:mode": "bun tools/pipeline/set-mode.ts",
+    "hooks:install": "git config core.hooksPath tools/hooks"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.6.0"
+  }
+}
