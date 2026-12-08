@@ -9,9 +9,16 @@ say() { echo "$1" | tee -a bot-push.log; }
 # tracked edits anywhere + new files under e2e/ (other untracked files are workflow artefacts)
 changed=$( (git diff --name-only HEAD; git ls-files --others --exclude-standard e2e) | sort -u)
 if [ -z "$changed" ]; then say "no file changes"; echo "pushed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-bad=$(grep -Ev '^e2e/(tests|specs)/' <<<"$changed" || true)
 discard() { say "discarded: $1"; git checkout -q -- . ; git clean -qfd e2e/tests e2e/specs; echo "pushed=false" >> "$GITHUB_OUTPUT"; echo "reason=$1" >> "$GITHUB_OUTPUT"; exit 0; }
-[ -n "$bad" ] && discard "edited files outside e2e/tests or e2e/specs: $(tr '\n' ' ' <<<"$bad")"
+# only e2e/tests and e2e/specs are ever committed. Anything else (claude-code-action restores .claude/
+# from the base branch; an agent may touch apps/) is reverted and logged, never pushed.
+other=$(grep -Ev '^e2e/(tests|specs)/' <<<"$changed" || true)
+if [ -n "$other" ]; then
+  say "reverted edits outside e2e/tests and e2e/specs: $(tr '\n' ' ' <<<"$other")"
+  while read -r f; do [ -n "$f" ] && { git checkout -q HEAD -- "$f" 2>/dev/null || rm -f "$f"; }; done <<<"$other"
+  changed=$(grep -E '^e2e/(tests|specs)/' <<<"$changed" || true)
+  [ -z "$changed" ] && { say "no e2e test changes"; echo "pushed=false" >> "$GITHUB_OUTPUT"; echo "reason=no e2e test changes" >> "$GITHUB_OUTPUT"; exit 0; }
+fi
 if ! E2E_REPO="$PWD" bun "$BASE_TOOLS/integrity.ts" --base HEAD --ignore-labels > integrity-bot.txt 2>&1; then
   cat integrity-bot.txt | tee -a bot-push.log; discard "integrity gate rejected the $KIND edit"
 fi
