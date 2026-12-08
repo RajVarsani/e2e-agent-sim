@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Optional (bun run hooks:install). Runs the integrity gate and, if a stack is up on $PORT_OFFSET,
+# the impacted e2e tests and the coverage-gap gate. Skip once with: git push --no-verify
+set -uo pipefail
+mode=$(jq -r .mode pipeline.json 2>/dev/null || echo baseline)
+case "$mode" in deterministic|hybrid) ;; *) exit 0 ;; esac
+bun run e2e:integrity --committed || { echo "pre-push: integrity gate failed"; exit 1; }
+off=${PORT_OFFSET:-0}
+if curl -s -o /dev/null "http://127.0.0.1:$((5100 + off))/health"; then
+  rm -rf e2e/.coverage
+  COVERAGE=1 PORT_OFFSET=$off bun run e2e:impacted --committed --run || { echo "pre-push: impacted e2e tests failed"; exit 1; }
+  bun run e2e:gap --committed || { echo "pre-push: coverage gap (stack must run with COVERAGE=1)"; exit 1; }
+else
+  echo "pre-push: no stack on PORT_OFFSET=$off, skipped e2e run (bun run e2e:impacted shows what CI will run)"
+fi

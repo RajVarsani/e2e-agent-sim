@@ -1,0 +1,7 @@
+{
+  "baseline":      { "select": "full",     "coverage": false, "gates": false, "trace": false, "report": false, "reviewer": "off",    "heal": false, "generator": false, "map": false },
+  "deterministic": { "select": "impacted", "coverage": true,  "gates": true,  "trace": false, "report": true,  "reviewer": "off",    "heal": false, "generator": false, "map": true },
+  "ai":            { "select": "full",     "coverage": false, "gates": false, "trace": false, "report": false, "reviewer": "full",   "heal": true,  "generator": false, "map": false },
+  "hybrid":        { "select": "impacted", "coverage": true,  "gates": true,  "trace": false, "report": true,  "reviewer": "narrow", "heal": true,  "generator": false, "map": true },
+  "spec":          { "select": "full",     "coverage": true,  "gates": false, "trace": true,  "report": true,  "reviewer": "off",    "heal": false, "generator": true,  "map": true }
+}

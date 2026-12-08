@@ -1,0 +1,476 @@
+# PR pipeline. The arm (baseline | deterministic | ai | hybrid | spec) comes from the repo variable
+# PIPELINE_MODE if set, else pipeline.json on the PR's base branch; per-arm switches are in
+# tools/pipeline/modes.json. The required check is the `verdict` job.
+name: e2e
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number (used by bot pushes to re-run checks)
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+  checks: read
+  id-token: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      pr: ${{ steps.plan.outputs.pr }}
+      head_ref: ${{ steps.plan.outputs.head_ref }}
+      head_sha: ${{ steps.plan.outputs.head_sha }}
+      base_ref: ${{ steps.plan.outputs.base_ref }}
+      ref: ${{ steps.plan.outputs.ref }}
+      mode: ${{ steps.plan.outputs.mode }}
+      kind: ${{ steps.plan.outputs.kind }}
+      bot: ${{ steps.plan.outputs.bot }}
+      fork: ${{ steps.plan.outputs.fork }}
+      select: ${{ steps.plan.outputs.select }}
+      coverage: ${{ steps.plan.outputs.coverage }}
+      gates: ${{ steps.plan.outputs.gates }}
+      trace: ${{ steps.plan.outputs.trace }}
+      report: ${{ steps.plan.outputs.report }}
+      reviewer: ${{ steps.plan.outputs.reviewer }}
+      heal: ${{ steps.plan.outputs.heal }}
+      generator: ${{ steps.plan.outputs.generator }}
+      selection: ${{ steps.sel.outputs.selection }}
+      files: ${{ steps.sel.outputs.files }}
+      app_changed: ${{ steps.sel.outputs.app_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+      - name: Plan (scripts come from the base branch so a PR cannot rewrite its own gate)
+        id: plan
+        env:
+          BASE: ${{ github.base_ref || 'main' }}
+          INPUT_PR: ${{ inputs.pr }}
+          VARS_MODE: ${{ vars.PIPELINE_MODE }}
+        run: |
+          git fetch -q origin "$BASE"
+          git show "origin/$BASE:tools/ci/plan.sh" > "$RUNNER_TEMP/plan.sh" 2>/dev/null || cp tools/ci/plan.sh "$RUNNER_TEMP/plan.sh"
+          bash "$RUNNER_TEMP/plan.sh"
+      - name: Select tests
+        id: sel
+        if: steps.plan.outputs.kind == 'full'
+        env:
+          BASE_REF: ${{ steps.plan.outputs.base_ref }}
+          SELECT: ${{ steps.plan.outputs.select }}
+        run: |
+          git checkout -q "${{ steps.plan.outputs.ref }}"
+          git worktree add -q "$RUNNER_TEMP/base" "origin/$BASE_REF"
+          T="$RUNNER_TEMP/base/tools/e2e"; [ -f "$T/impacted.ts" ] || T="$PWD/tools/e2e"
+          MAP="$RUNNER_TEMP/base/e2e/impact-map.json"; [ -f "$MAP" ] || MAP=e2e/impact-map.json
+          E2E_REPO="$PWD" bun "$T/impacted.ts" --base "origin/$BASE_REF" --committed --map "$MAP" --json > selection.json
+          sel=$(jq -r .mode selection.json)
+          if [ "$SELECT" = "full" ] && [ "$sel" != "none" ]; then sel=full; fi
+          # baseline-style arms run the full suite on every PR, even docs-only ones
+          if [ "$SELECT" = "full" ]; then sel=full; fi
+          files=$(jq -r '.files | map(sub("^e2e/"; "")) | join(" ")' selection.json)
+          [ "$sel" = "full" ] && files=""
+          app=$(jq -r '[.changes[] | select(.file | test("^apps/"))] | length > 0' selection.json)
+          echo "selection=$sel" >> "$GITHUB_OUTPUT"; echo "files=$files" >> "$GITHUB_OUTPUT"; echo "app_changed=$app" >> "$GITHUB_OUTPUT"
+          echo "selection=$sel files=$files"; bun "$T/impacted.ts" --base "origin/$BASE_REF" --committed --map "$MAP" || true
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.kind == 'full'
+        with: { name: e2e-plan, path: selection.json, retention-days: 14 }
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.kind == 'full' && needs.plan.outputs.selection != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: e2e-test-${{ needs.plan.outputs.pr }}
+      cancel-in-progress: true
+    outputs:
+      outcome: ${{ steps.run.outputs.outcome }}
+      failed_files: ${{ steps.run.outputs.failed_files }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "${{ needs.plan.outputs.ref }}"
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-1.65.1
+      - run: bun install --frozen-lockfile && npx playwright install --with-deps chromium
+      - name: Boot stack
+        env:
+          COVERAGE: "${{ needs.plan.outputs.coverage == 'true' && '1' || '0' }}"
+        run: bash tools/ci/boot.sh
+      - name: Run e2e (${{ needs.plan.outputs.selection }})
+        id: run
+        env:
+          COVERAGE: "${{ needs.plan.outputs.coverage == 'true' && '1' || '0' }}"
+          FILES: ${{ needs.plan.outputs.files }}
+        run: |
+          start=$(date +%s)
+          set +e; (cd e2e && npx playwright test $FILES); code=$?; set -e
+          echo "outcome=$([ $code = 0 ] && echo success || echo failure)" >> "$GITHUB_OUTPUT"
+          failed=$(jq -r '[.. | objects | select(has("specs")) | .specs[] | select(.ok == false) | .file] | unique | join(" ")' e2e/results/results.json 2>/dev/null || true)
+          echo "failed_files=$failed" >> "$GITHUB_OUTPUT"
+          echo "### e2e run: $([ $code = 0 ] && echo passed || echo FAILED) in $(( $(date +%s) - start ))s (${FILES:-full suite})" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.run.outputs.outcome == 'failure'
+        run: tail -n 80 stack.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-run
+          include-hidden-files: true
+          path: |
+            e2e/results
+            e2e/.coverage
+            e2e/test-results
+            e2e/playwright-report
+            stack.log
+          retention-days: 14
+
+  gates:
+    needs: [plan, test]
+    if: always() && needs.plan.outputs.kind == 'full' && (needs.plan.outputs.gates == 'true' || needs.plan.outputs.trace == 'true' || needs.plan.outputs.report == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      integrity: ${{ steps.g.outputs.integrity }}
+      gap: ${{ steps.g.outputs.gap }}
+      trace: ${{ steps.g.outputs.trace }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "${{ needs.plan.outputs.ref }}"
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v4
+        with: { name: e2e-plan, path: . }
+      - uses: actions/download-artifact@v4
+        if: needs.test.result != 'skipped'
+        continue-on-error: true
+        with: { name: e2e-run, path: . }
+      - name: Gates (base-branch copies of the scripts)
+        id: g
+        env:
+          BASE_REF: ${{ needs.plan.outputs.base_ref }}
+          PR: ${{ needs.plan.outputs.pr }}
+        run: |
+          git worktree add -q "$RUNNER_TEMP/base" "origin/$BASE_REF"
+          T="$RUNNER_TEMP/base/tools/e2e"; [ -f "$T/integrity.ts" ] || T="$PWD/tools/e2e"
+          MAP="$RUNNER_TEMP/base/e2e/impact-map.json"; [ -f "$MAP" ] || MAP=e2e/impact-map.json
+          # labels and body are read live so a label added after the run started still counts
+          export PR_LABELS=$(gh pr view "$PR" -R "$REPO" --json labels --jq '[.labels[].name] | join(",")')
+          export PR_BODY=$(gh pr view "$PR" -R "$REPO" --json body --jq .body)
+          export E2E_REPO="$PWD"
+          mkdir -p gates
+          if [ "${{ needs.plan.outputs.gates }}" = "true" ]; then
+            bun "$T/integrity.ts" --base "origin/$BASE_REF" --committed --out gates/integrity.json && echo integrity=pass >> "$GITHUB_OUTPUT" || echo integrity=fail >> "$GITHUB_OUTPUT"
+            bun "$T/coverage-gap.ts" --base "origin/$BASE_REF" --committed --coverage e2e/.coverage --map "$MAP" --out gates/gap.json && echo gap=pass >> "$GITHUB_OUTPUT" || echo gap=fail >> "$GITHUB_OUTPUT"
+          fi
+          if [ "${{ needs.plan.outputs.trace }}" = "true" ]; then
+            bun "$T/traceability.ts" --base "origin/$BASE_REF" --out gates/trace.json && echo trace=pass >> "$GITHUB_OUTPUT" || echo trace=fail >> "$GITHUB_OUTPUT"
+          fi
+          if [ "${{ needs.plan.outputs.report }}" = "true" ]; then
+            args=(--base "origin/$BASE_REF" --selection selection.json --map "$MAP" --mode "${{ needs.plan.outputs.mode }}" --out gates/report.md --post "$PR")
+            [ -f gates/integrity.json ] && args+=(--integrity gates/integrity.json)
+            [ -f gates/gap.json ] && args+=(--gap gates/gap.json)
+            [ -f gates/trace.json ] && args+=(--trace gates/trace.json)
+            bun "$T/report.ts" "${args[@]}"
+            cat gates/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-gates, path: gates, retention-days: 14 }
+
+  review:
+    needs: [plan, test, gates]
+    if: >-
+      always() && needs.plan.outputs.kind == 'full' && needs.plan.outputs.reviewer != 'off' &&
+      needs.plan.outputs.fork != 'true' && needs.plan.outputs.app_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      verdict: ${{ steps.v.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "${{ needs.plan.outputs.head_ref }}"
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        if: needs.gates.result == 'success'
+        continue-on-error: true
+        with: { name: e2e-gates, path: gates }
+      - name: Stack for the full reviewer (it may write and run tests)
+        if: needs.plan.outputs.reviewer == 'full' && needs.plan.outputs.bot != 'true'
+        run: |
+          bun install --frozen-lockfile && npx playwright install --with-deps chromium
+          bash tools/ci/boot.sh
+      - name: Review context
+        run: |
+          git fetch -q origin "${{ needs.plan.outputs.base_ref }}"
+          git diff "origin/${{ needs.plan.outputs.base_ref }}...HEAD" > pr.diff
+          gh pr view "${{ needs.plan.outputs.pr }}" -R "$REPO" --json title,body --jq '"# " + .title + "\n\n" + .body' > pr.md
+          wc -l pr.diff
+      - name: AI reviewer
+        id: ai
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          allowed_bots: "github-actions[bot]"
+          prompt: |
+            You are the e2e test reviewer for PR #${{ needs.plan.outputs.pr }} in ${{ github.repository }} (pipeline arm: ${{ needs.plan.outputs.mode }}).
+            Files: pr.md (title/body), pr.diff (diff vs base). The e2e suite is e2e/ (specs in e2e/tests, shared fixture e2e/fixtures.ts, helpers e2e/tests/helpers.ts). SCENARIOS.md lists the core scenarios.
+            ${{ needs.plan.outputs.reviewer == 'narrow' && 'Deterministic gates already ran (gates/gap.json, gates/integrity.json). gap.json "covered" lists changed lines/routes that WERE executed by e2e tests and which tests executed them. Your only job: for each user-visible behaviour this PR adds or changes, decide whether some e2e test ASSERTS it (an expect on the new text/state/outcome), not merely executes the code. Ignore pure refactors, copy-only changes that existing assertions already pin, and things the gates already failed on. Do not edit files.' || 'Decide whether this PR changes user-visible behaviour, and if so whether the e2e tests were added or updated to assert it (not just execute it). Also flag weakened tests: deleted tests, .skip/.fixme, removed or softened expects, widened regexes, raised timeouts. If tests are missing or stale, you may write them: add or edit specs under e2e/tests only (import { test, expect } from "../fixtures", role/label/text locators, reuse helpers, web-first assertions, no sleeps), then run them with `cd e2e && npx playwright test <file>` (the app stack is running with TEST_MODE=1). Never edit apps/ or anything outside e2e/tests and e2e/specs. Never weaken existing tests.' }}
+            ${{ needs.plan.outputs.bot == 'true' && 'This head commit was pushed by a CI bot: review only, do not edit any files.' || '' }}
+            Verdict "fail" only for concrete gaps: name the behaviour and the file/line. Verdict "pass" otherwise. Keep reasons short.
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 40
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(git diff:*),Bash(git log:*),Bash(cd e2e && npx playwright test:*),Bash(npx playwright test:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"behaviour_changed":{"type":"boolean"},"reasons":{"type":"array","items":{"type":"string"}},"wrote_tests":{"type":"boolean"}},"required":["verdict","reasons"]}'
+      - name: Verdict
+        id: v
+        if: always()
+        env:
+          OUT: ${{ steps.ai.outputs.structured_output }}
+          PR: ${{ needs.plan.outputs.pr }}
+        run: |
+          bash tools/ci/ai-usage.sh review "${{ steps.ai.outputs.execution_file }}"
+          v=$(jq -r '.verdict // "error"' <<<"${OUT:-{\}}" 2>/dev/null || echo error)
+          echo "verdict=$v" >> "$GITHUB_OUTPUT"
+          { echo "<!-- e2e-ai-review -->"; echo "## e2e AI review: **$v**"; jq -r '.reasons[]? | "- " + .' <<<"${OUT:-{\}}"; echo; echo "<sub>cost: $(jq -r .cost_usd ai-usage/review.json) USD</sub>"; } > review.md
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- e2e-ai-review -->")) | .id' | head -1)
+          jq -n --rawfile b review.md '{body:$b}' > body.json
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" --input body.json >/dev/null; else gh api -X POST "repos/$REPO/issues/$PR/comments" --input body.json >/dev/null; fi
+          cat review.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Push reviewer-written tests
+        id: push
+        if: always() && needs.plan.outputs.reviewer == 'full' && needs.plan.outputs.bot != 'true'
+        env:
+          KIND: review
+          PR: ${{ needs.plan.outputs.pr }}
+          HEAD_REF: ${{ needs.plan.outputs.head_ref }}
+        run: |
+          git worktree add -q "$RUNNER_TEMP/base" "origin/${{ needs.plan.outputs.base_ref }}"
+          BASE_TOOLS="$RUNNER_TEMP/base/tools/e2e"; [ -f "$BASE_TOOLS/integrity.ts" ] || BASE_TOOLS="$PWD/tools/e2e"
+          BASE_TOOLS="$BASE_TOOLS" bash tools/ci/bot-push.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-review, path: "ai-usage\nbot-push.log", retention-days: 14 }
+
+  heal:
+    needs: [plan, test]
+    if: >-
+      always() && needs.plan.outputs.heal == 'true' && needs.test.outputs.outcome == 'failure' &&
+      needs.plan.outputs.bot != 'true' && needs.plan.outputs.fork != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "${{ needs.plan.outputs.head_ref }}"
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-1.65.1
+      - run: bun install --frozen-lockfile && npx playwright install --with-deps chromium
+      - run: bash tools/ci/boot.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-run
+          path: "${{ runner.temp }}/failure"
+      - name: Context
+        run: |
+          git fetch -q origin "${{ needs.plan.outputs.base_ref }}"
+          git diff "origin/${{ needs.plan.outputs.base_ref }}...HEAD" -- apps > "$RUNNER_TEMP/app.diff"
+          cp -r "$RUNNER_TEMP/failure" e2e-failure
+      - name: Healer
+        id: ai
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: |
+            You are the e2e healer for PR #${{ needs.plan.outputs.pr }} in ${{ github.repository }}.
+            The app stack is running (TEST_MODE=1): admin http://admin.localhost:5101, portal http://portal.localhost:5102, api http://api.localhost:5100, crm http://crm.localhost:5103.
+            Failing spec files in CI: ${{ needs.test.outputs.failed_files }}. CI artifacts: e2e-failure/ (e2e/results/results.json, e2e/test-results/**/error-context.md, traces, stack.log). The PR's app changes are in ${{ runner.temp }}/app.diff.
+            Follow the workflow in .claude/agents/playwright-test-healer.md: run the failing tests (`cd e2e && npx playwright test <file>` or the playwright-test MCP tools test_run/test_debug/browser_snapshot), find the root cause, fix, re-run until green.
+            Classify each failure: stale-test (the PR intentionally changed the behaviour: update locators/expected values to the new intended behaviour), flaky (fix synchronisation with web-first assertions), or app-bug (the app is wrong: do NOT edit the test).
+            Hard rules, enforced by an integrity gate after you finish: edit only e2e/tests/**; never delete tests; never add .skip/.fixme/.fail/test.slow/.only; never remove or soften expect() calls; never widen regexes; never raise timeouts above 15s; never add expectedErrors; never edit apps/, fixtures or config. If a fix needs any of that, leave the files unchanged and report.
+            Do not commit or push; the workflow validates and pushes your edits.
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 60
+            --mcp-config .mcp.json
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cd e2e && npx playwright test:*),Bash(npx playwright test:*),Bash(git diff:*),mcp__playwright-test__test_run,mcp__playwright-test__test_debug,mcp__playwright-test__test_list,mcp__playwright-test__browser_snapshot,mcp__playwright-test__browser_console_messages,mcp__playwright-test__browser_network_requests,mcp__playwright-test__browser_evaluate,mcp__playwright-test__browser_generate_locator"
+            --json-schema '{"type":"object","properties":{"kind":{"type":"string","enum":["stale-test","flaky","app-bug","unknown"]},"fixed":{"type":"boolean"},"summary":{"type":"string"}},"required":["kind","fixed","summary"]}'
+      - name: Validate and push
+        id: push
+        if: always()
+        env:
+          KIND: heal
+          PR: ${{ needs.plan.outputs.pr }}
+          HEAD_REF: ${{ needs.plan.outputs.head_ref }}
+          RERUN: ${{ needs.test.outputs.failed_files }}
+        run: |
+          rm -rf e2e-failure
+          git worktree add -q "$RUNNER_TEMP/base" "origin/${{ needs.plan.outputs.base_ref }}"
+          BASE_TOOLS="$RUNNER_TEMP/base/tools/e2e"; [ -f "$BASE_TOOLS/integrity.ts" ] || BASE_TOOLS="$PWD/tools/e2e"
+          BASE_TOOLS="$BASE_TOOLS" bash tools/ci/bot-push.sh
+      - name: Comment
+        if: always()
+        env:
+          OUT: ${{ steps.ai.outputs.structured_output }}
+          PR: ${{ needs.plan.outputs.pr }}
+          PUSHED: ${{ steps.push.outputs.pushed }}
+          REASON: ${{ steps.push.outputs.reason }}
+        run: |
+          bash tools/ci/ai-usage.sh heal "${{ steps.ai.outputs.execution_file }}"
+          kind=$(jq -r '.kind // "unknown"' <<<"${OUT:-{\}}" 2>/dev/null || echo unknown)
+          { echo "## e2e healer: $kind, $([ "$PUSHED" = true ] && echo 'fix pushed' || echo "no fix pushed${REASON:+ ($REASON)}")"
+            jq -r '.summary // "no summary"' <<<"${OUT:-{\}}" 2>/dev/null
+            echo; echo "<sub>cost: $(jq -r .cost_usd ai-usage/heal.json) USD</sub>"; } > heal.md
+          jq -n --rawfile b heal.md '{body:$b}' > body.json
+          gh api -X POST "repos/$REPO/issues/$PR/comments" --input body.json >/dev/null
+          cat heal.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-heal, path: "ai-usage\nbot-push.log", retention-days: 14 }
+
+  generate:
+    needs: [plan, gates]
+    if: >-
+      always() && needs.plan.outputs.generator == 'true' && needs.plan.outputs.kind == 'full' &&
+      needs.plan.outputs.bot != 'true' && needs.plan.outputs.fork != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "${{ needs.plan.outputs.head_ref }}"
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: e2e-gates
+          path: "${{ runner.temp }}/gates"
+      - name: Scenarios needing tests
+        id: need
+        run: |
+          f="$RUNNER_TEMP/gates/trace.json"
+          ids=$( [ -f "$f" ] && jq -r '(.changed + .uncovered) | unique | join(" ")' "$f" || echo "")
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"; echo "scenarios to (re)generate: ${ids:-none}"
+      - name: Stack
+        if: steps.need.outputs.ids != ''
+        run: |
+          bun install --frozen-lockfile && npx playwright install --with-deps chromium
+          bash tools/ci/boot.sh
+      - name: Generator
+        id: ai
+        if: steps.need.outputs.ids != ''
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: |
+            SCENARIOS.md is the source of truth for e2e behaviour. Scenarios ${{ steps.need.outputs.ids }} were added or changed in PR #${{ needs.plan.outputs.pr }} (or have no test).
+            For each id, write or update a spec under e2e/tests whose test title starts with the id (e.g. "S7 ..."), following .claude/agents/playwright-test-generator.md (use the playwright-test MCP generator tools or write the spec directly) and the existing specs' style: import { test, expect } from "../fixtures", helpers from ./helpers, role/label/text locators, web-first assertions, reset() in beforeEach.
+            The app stack is running (TEST_MODE=1): admin http://admin.localhost:5101, portal http://portal.localhost:5102. Run each spec with `cd e2e && npx playwright test <file>` until it passes. If a scenario cannot pass because the app does not implement it, leave a failing-free state (do not add the spec) and report it.
+            Never weaken or delete existing tests. Edit only e2e/tests/**. Do not commit.
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 60
+            --mcp-config .mcp.json
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cd e2e && npx playwright test:*),Bash(npx playwright test:*),mcp__playwright-test__generator_setup_page,mcp__playwright-test__generator_read_log,mcp__playwright-test__generator_write_test,mcp__playwright-test__browser_snapshot,mcp__playwright-test__browser_click,mcp__playwright-test__browser_type,mcp__playwright-test__browser_navigate,mcp__playwright-test__browser_select_option,mcp__playwright-test__browser_verify_text_visible,mcp__playwright-test__browser_verify_element_visible,mcp__playwright-test__test_run"
+      - name: Validate and push
+        id: push
+        if: steps.need.outputs.ids != ''
+        env:
+          KIND: generate
+          PR: ${{ needs.plan.outputs.pr }}
+          HEAD_REF: ${{ needs.plan.outputs.head_ref }}
+        run: |
+          bash tools/ci/ai-usage.sh generate "${{ steps.ai.outputs.execution_file }}"
+          git worktree add -q "$RUNNER_TEMP/base" "origin/${{ needs.plan.outputs.base_ref }}"
+          BASE_TOOLS="$RUNNER_TEMP/base/tools/e2e"; [ -f "$BASE_TOOLS/integrity.ts" ] || BASE_TOOLS="$PWD/tools/e2e"
+          BASE_TOOLS="$BASE_TOOLS" bash tools/ci/bot-push.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-generate, path: "ai-usage\nbot-push.log", retention-days: 14, if-no-files-found: ignore }
+
+  verdict:
+    needs: [plan, test, gates, review, heal, generate]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Verdict
+        env:
+          KIND: ${{ needs.plan.outputs.kind }}
+          SHA: ${{ needs.plan.outputs.head_sha }}
+          PLAN: ${{ needs.plan.result }}
+          SELECTION: ${{ needs.plan.outputs.selection }}
+          TEST: ${{ needs.test.outputs.outcome }}
+          TEST_RESULT: ${{ needs.test.result }}
+          GATES_ON: ${{ needs.plan.outputs.gates }}
+          TRACE_ON: ${{ needs.plan.outputs.trace }}
+          INTEGRITY: ${{ needs.gates.outputs.integrity }}
+          GAP: ${{ needs.gates.outputs.gap }}
+          TRACE: ${{ needs.gates.outputs.trace }}
+          REVIEWER: ${{ needs.plan.outputs.reviewer }}
+          REVIEW: ${{ needs.review.outputs.verdict }}
+          REVIEW_RESULT: ${{ needs.review.result }}
+          HEAL_PUSHED: ${{ needs.heal.outputs.pushed }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          [ "$PLAN" != success ] && { echo "plan failed"; exit 1; }
+          if [ "$KIND" = mirror ]; then
+            # label/body edits that do not affect gates: repeat the latest finished verdict for this commit
+            for i in $(seq 1 40); do
+              c=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=verdict&filter=all" --jq '[.check_runs[] | select(.status=="completed") | select(.details_url | contains("'"$RUN_ID"'") | not)] | sort_by(.completed_at) | last | .conclusion // ""')
+              [ -n "$c" ] && { echo "mirroring previous verdict: $c"; [ "$c" = success ]; exit $?; }
+              sleep 30
+            done
+            echo "no previous verdict for $SHA"; exit 1
+          fi
+          fail=0; note() { echo "- $1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          echo "### verdict" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SELECTION" = none ]; then note "e2e: no tests impacted"
+          elif [ "$TEST" = success ]; then note "e2e: passed ($SELECTION)"
+          else note "e2e: FAILED ($SELECTION, job $TEST_RESULT)$([ "$HEAL_PUSHED" = true ] && echo '; healer pushed a fix, a new run follows')"; fail=1; fi
+          if [ "$GATES_ON" = true ]; then
+            [ "$INTEGRITY" = pass ] && note "integrity: ok" || { note "integrity: FAIL (${INTEGRITY:-not run})"; fail=1; }
+            [ "$GAP" = pass ] && note "coverage gap: ok" || { note "coverage gap: FAIL (${GAP:-not run})"; fail=1; }
+          fi
+          if [ "$TRACE_ON" = true ]; then [ "$TRACE" = pass ] && note "traceability: ok" || { note "traceability: FAIL"; fail=1; }; fi
+          if [ "$REVIEWER" != off ]; then
+            if [ "$REVIEW_RESULT" = skipped ]; then note "AI review: skipped (no app changes)"
+            elif [ "$REVIEW" = pass ]; then note "AI review: pass"
+            else note "AI review: ${REVIEW:-error}"; fail=1; fi
+          fi
+          exit $fail

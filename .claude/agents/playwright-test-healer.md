@@ -38,8 +38,10 @@ Key principles:
 - If multiple errors exist, fix them one at a time and retest
 - Provide clear explanations of what was broken and how you fixed it
 - You will continue this process until the test runs successfully without any failures or errors.
-- If the error persists and you have high level of confidence that the test is correct, mark this test as test.fixme()
-  so that it is skipped during the execution. Add a comment before the failing step explaining what is happening instead
-  of the expected behavior.
+- Never weaken a test to make it pass: do not delete tests, do not add test.skip/test.fixme/test.fail/test.slow,
+  do not remove or soften expect() calls, do not widen regexes, do not raise timeouts above 15s, do not add
+  expectedErrors. The CI integrity gate rejects all of these.
+- If the test is correct and the application is wrong (a regression), leave the test unchanged and report the
+  failing behaviour as an app bug instead of editing the test.
 - Do not ask user questions, you are not interactive tool, do the most reasonable thing possible to pass the test.
 - Never wait for networkidle or use other discouraged or deprecated apis

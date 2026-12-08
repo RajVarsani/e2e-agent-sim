@@ -1,0 +1,95 @@
+# Full suite on main after every merge, nightly, and on demand (all arms; a red run here is a
+# main-branch red incident). Arms with an impact map regenerate e2e/impact-map.json from this run.
+# workflow_dispatch `repeat` runs the suite N times (flake rate: repeat=20).
+name: e2e-main
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["e2e/impact-map.json", "**/*.md"]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: Run every test N times (flake measurement)
+        default: "1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: e2e-main
+  cancel-in-progress: false
+
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-1.65.1
+      - name: Mode
+        id: mode
+        env:
+          VARS_MODE: ${{ vars.PIPELINE_MODE }}
+        run: |
+          m="${VARS_MODE:-$(jq -r .mode pipeline.json)}"
+          echo "mode=$m" >> "$GITHUB_OUTPUT"
+          echo "map=$(jq -r --arg m "$m" '.[$m].map' tools/pipeline/modes.json)" >> "$GITHUB_OUTPUT"
+      - run: bun install --frozen-lockfile && npx playwright install --with-deps chromium
+      - run: bash tools/ci/boot.sh
+        env:
+          COVERAGE: "1"
+      - name: Full suite
+        id: run
+        env:
+          COVERAGE: "1"
+          REPEAT: ${{ inputs.repeat || '1' }}
+        run: |
+          start=$(date +%s)
+          set +e; (cd e2e && npx playwright test --repeat-each "$REPEAT"); code=$?; set -e
+          echo "outcome=$([ $code = 0 ] && echo success || echo failure)" >> "$GITHUB_OUTPUT"
+          jq '{expected: .stats.expected, unexpected: .stats.unexpected, flaky: .stats.flaky, skipped: .stats.skipped, durationMs: .stats.duration}' e2e/results/results.json | tee stats.json
+          echo "### main full suite ($(jq -r .mode pipeline.json), repeat $REPEAT): $([ $code = 0 ] && echo green || echo RED) in $(( $(date +%s) - start ))s" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '"expected \(.expected) | unexpected \(.unexpected) | flaky \(.flaky) | skipped \(.skipped)"' stats.json >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - if: failure()
+        run: tail -n 80 stack.log
+      - name: Regenerate impact map
+        if: always() && steps.mode.outputs.map == 'true' && github.event_name != 'schedule' && (inputs.repeat || '1') == '1'
+        run: |
+          bun tools/e2e/build-impact-map.ts
+          if git diff --quiet -- e2e/impact-map.json; then echo "map unchanged"; exit 0; fi
+          # only test-to-code edges matter; skip commits that only bump generatedAt/commit/durations
+          git show HEAD:e2e/impact-map.json > /tmp/old.json 2>/dev/null || echo '{}' > /tmp/old.json
+          strip='del(.generatedAt, .commit, .suiteMs) | .tests |= with_entries(.value |= del(.durationMs))'
+          if [ "$(jq -S "$strip" /tmp/old.json)" = "$(jq -S "$strip" e2e/impact-map.json)" ]; then echo "only metadata changed"; exit 0; fi
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add e2e/impact-map.json
+          git commit -q -m "[e2e-bot] regenerate impact map at ${GITHUB_SHA::7}"
+          for i in 1 2 3 4 5; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && { echo "map pushed"; exit 0; }
+            sleep $((i * 5))
+          done
+          echo "::warning::could not push the impact map"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-main
+          include-hidden-files: true
+          path: |
+            e2e/results
+            e2e/playwright-report
+            e2e/test-results
+            stats.json
+            stack.log
+          retention-days: 30

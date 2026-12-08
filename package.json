@@ -2,7 +2,10 @@
   "name": "e2e-agent-sim",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*", "e2e"],
+  "workspaces": [
+    "apps/*",
+    "e2e"
+  ],
   "scripts": {
     "start": "bun scripts/start.ts",
     "reset": "bun scripts/reset.ts",
@@ -19,6 +22,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.2.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "@playwright/test": "1.65.1"
   }
 }

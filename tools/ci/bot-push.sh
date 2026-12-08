@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Validates and pushes test edits made by an AI job (heal | review | generate).
+# Only e2e/tests/** and e2e/specs/** may change; the integrity gate (no label override) must pass;
+# the changed specs (plus RERUN specs) must pass against the running stack. Then commit, push and
+# re-dispatch e2e.yml for the new head (pushes made with GITHUB_TOKEN do not trigger pull_request runs).
+# Env: KIND, PR, HEAD_REF, REPO, GH_TOKEN, BASE_TOOLS (dir with base-branch tools/e2e), RERUN (spec files)
+set -uo pipefail
+say() { echo "$1" | tee -a bot-push.log; }
+# tracked edits anywhere + new files under e2e/ (other untracked files are workflow artefacts)
+changed=$( (git diff --name-only HEAD; git ls-files --others --exclude-standard e2e) | sort -u)
+if [ -z "$changed" ]; then say "no file changes"; echo "pushed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+bad=$(grep -Ev '^e2e/(tests|specs)/' <<<"$changed" || true)
+discard() { say "discarded: $1"; git checkout -q -- . ; git clean -qfd e2e/tests e2e/specs; echo "pushed=false" >> "$GITHUB_OUTPUT"; echo "reason=$1" >> "$GITHUB_OUTPUT"; exit 0; }
+[ -n "$bad" ] && discard "edited files outside e2e/tests or e2e/specs: $(tr '\n' ' ' <<<"$bad")"
+if ! E2E_REPO="$PWD" bun "$BASE_TOOLS/integrity.ts" --base HEAD --ignore-labels > integrity-bot.txt 2>&1; then
+  cat integrity-bot.txt | tee -a bot-push.log; discard "integrity gate rejected the $KIND edit"
+fi
+specs=$( (grep -E '\.spec\.ts$' <<<"$changed"; tr ' ' '\n' <<<"${RERUN:-}") | grep -v '^$' | sed 's#^e2e/##' | sort -u | tr '\n' ' ')
+if [ -n "$specs" ]; then
+  (cd e2e && npx playwright test $specs --reporter=line) >> bot-push.log 2>&1 || discard "edited specs still fail: $specs"
+fi
+git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+git add e2e/tests e2e/specs
+git commit -q -m "[e2e-bot] $KIND: update e2e tests for PR #$PR" || { echo "pushed=false" >> "$GITHUB_OUTPUT"; exit 0; }
+if git push -q origin "HEAD:$HEAD_REF"; then
+  say "pushed $(git rev-parse --short HEAD) to $HEAD_REF"
+  gh workflow run e2e.yml -R "$REPO" --ref "$HEAD_REF" -f pr="$PR" && say "re-dispatched e2e.yml"
+  echo "pushed=true" >> "$GITHUB_OUTPUT"
+else
+  say "push failed (branch moved?)"; echo "pushed=false" >> "$GITHUB_OUTPUT"; echo "reason=push failed" >> "$GITHUB_OUTPUT"
+fi
