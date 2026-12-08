@@ -16,6 +16,7 @@ export type GapResult = {
   // changed lines/routes that WERE exercised, and by which tests (input for the AI reviewer: executed is not asserted)
   covered: { file: string; lines: number[]; tests: string[] }[];
   coveredRoutes: { route: string; tests: string[] }[];
+  errorPaths: { file: string; lines: number[] }[]; // uncovered lines in catch handlers: reported, not failing
 };
 
 const looksLikeCode = (l: string) => {
@@ -23,10 +24,31 @@ const looksLikeCode = (l: string) => {
   return t && !t.startsWith("//") && !t.startsWith("*") && !t.startsWith("/*") && !/^import\b/.test(t) && !/^(export\s+)?(type|interface)\b/.test(t) && !/^[)}\]>;,]*$/.test(t);
 };
 
+/** Lines inside `catch` blocks or `.catch(...)` handlers: error paths are reported, not required. */
+export function errorPathLines(src: string): Set<number> {
+  const out = new Set<number>();
+  const stack: boolean[] = []; // per open brace/paren: inside an error handler?
+  let line = 1, pending = false;
+  const text = src.replace(/\/\/.*$/gm, "").replace(/(["'`])(?:\\.|(?!\1)[^\\\n])*\1/g, (m) => m.replace(/[{}()]/g, " "));
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\n") { line++; continue; }
+    if (text.startsWith("catch", i) && !/\w/.test(text[i - 1] ?? "") && !/\w/.test(text[i + 5] ?? "")) pending = true;
+    if (ch === "{" || ch === "(") { stack.push(pending || stack.some(Boolean)); if (ch === "{" || text[i - 1] === "h") pending = ch === "(" ? pending : false; }
+    else if (ch === "}" || ch === ")") stack.pop();
+    if (stack.some(Boolean) || pending) out.add(line);
+  }
+  // a line where the handler only starts (e.g. `x().then(ok).catch(...)`) also holds main-path code: keep it
+  const src2 = src.split("\n");
+  const orig = new Set(out);
+  for (const l of orig) if (!orig.has(l - 1) && !/^\s*(\}\s*)?catch\b/.test(src2[l - 1] ?? "")) out.delete(l);
+  return out;
+}
+
 export async function coverageGap(base: string, covDir: string, committed: boolean): Promise<GapResult> {
   const recs = readCoverage(covDir);
   const baseMap = arg("map") ? loadMap(path.resolve(ROOT, arg("map")!)) : loadMap();
-  const res: GapResult = { ok: true, exempt: false, evaluated: true, ui: [], routes: [], covered: [], coveredRoutes: [] };
+  const res: GapResult = { ok: true, exempt: false, evaluated: true, ui: [], routes: [], covered: [], coveredRoutes: [], errorPaths: [] };
   const changes = (await changedFiles(base, !committed)).filter((c) => c.status !== "D");
 
   // merged marker coverage of the PR run
@@ -57,8 +79,11 @@ export async function coverageGap(base: string, covDir: string, committed: boole
         continue;
       }
       const exec = added.filter((l) => lines.has(l));
-      const unc = exec.filter((l) => !lines.get(l));
+      const errPath = errorPathLines(src);
+      const unc = exec.filter((l) => !lines.get(l) && !errPath.has(l));
+      const errUnc = exec.filter((l) => !lines.get(l) && errPath.has(l));
       if (unc.length) res.ui.push({ file: c.file, uncovered: unc, changedExecutable: exec.length });
+      if (errUnc.length) res.errorPaths.push({ file: c.file, lines: errUnc });
       const hitLines = exec.filter((l) => lines.get(l));
       const by = recs.filter((r) => { const u = r.ui[c.file]; return u && u.hits.some((i) => hitLines.includes(u.lines[i])); }).map((r) => r.id);
       if (hitLines.length) res.covered.push({ file: c.file, lines: hitLines, tests: by });
@@ -98,6 +123,7 @@ if (import.meta.main) {
       if (process.env.GITHUB_ACTIONS) console.log(`::error file=${u.file},line=${u.uncovered[0]},title=e2e coverage gap::changed lines ${u.uncovered.join(", ")} not executed by any e2e test`);
     }
     for (const r of res.routes) console.log(`GAP ${r.kind} route not hit by any e2e test: ${r.route}`);
+    for (const e of res.errorPaths) console.log(`note ${e.file}: error-handler lines ${e.lines.join(", ")} not executed (not required)`);
     if (res.reason) console.log(res.reason);
     console.log(res.ok ? (res.exempt && (res.ui.length || res.routes.length) ? "coverage gap: exempt via e2e-not-needed" : "coverage gap: ok") : "coverage gap: FAIL. Add or extend an e2e test that exercises these lines/routes, or (only if e2e truly cannot cover it) add label e2e-not-needed and a PR body line 'e2e-not-needed: <reason>'");
   }
