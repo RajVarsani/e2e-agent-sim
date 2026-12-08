@@ -34,7 +34,7 @@ export async function buildReport() {
   const sel = read<Selection>(arg("selection"));
   const results = walkResults(read<any>(arg("results", "e2e/results/results.json")));
   const integrity = read<{ ok: boolean; approved: boolean; findings: { level: string; rule: string; file: string; line?: number; detail: string }[] }>(arg("integrity"));
-  const gap = read<{ ok: boolean; exempt: boolean; evaluated: boolean; reason?: string; ui: { file: string; uncovered: number[]; neverLoaded?: boolean }[]; routes: { route: string; kind: string }[] }>(arg("gap"));
+  const gap = read<{ ok: boolean; exempt: boolean; evaluated: boolean; reason?: string; ui: { file: string; uncovered: number[]; neverLoaded?: boolean }[]; routes: { route: string; kind: string }[]; errorPaths?: { file: string; lines: number[] }[] }>(arg("gap"));
   const trace = read<{ ok: boolean; uncovered: string[]; untagged: { file: string; title: string }[]; changed: string[] }>(arg("trace"));
   const map = loadMap(arg("map") ? path.resolve(ROOT, arg("map")!) : undefined);
   const base = await resolveBase();
@@ -72,7 +72,7 @@ export async function buildReport() {
 
   // gates
   const gates: string[] = [];
-  if (gap) gates.push(`| coverage gap | ${!gap.evaluated ? "not evaluated" : gap.ok ? (gap.exempt ? "exempt (e2e-not-needed)" : "ok") : "**fail**"} | ${[...gap.ui.map((u) => `\`${u.file}\` L${u.uncovered.join(",")}${u.neverLoaded ? " (never executed)" : ""}`), ...gap.routes.map((r) => `${r.kind} route \`${r.route}\``)].join("<br>") || gap.reason || ""} |`);
+  if (gap) gates.push(`| coverage gap | ${!gap.evaluated ? "not evaluated" : gap.ok ? (gap.exempt ? "exempt (e2e-not-needed)" : "ok") : "**fail**"} | ${[...gap.ui.map((u) => `\`${u.file}\` L${u.uncovered.join(",")}${u.neverLoaded ? " (never executed)" : ""}`), ...gap.routes.map((r) => `${r.kind} route \`${r.route}\``), ...(gap.errorPaths ?? []).map((e) => `note: error handler \`${e.file}\` L${e.lines.join(",")} not executed (not required)`)].join("<br>") || gap.reason || ""} |`);
   if (integrity) gates.push(`| integrity | ${integrity.ok ? (integrity.approved && integrity.findings.some((f) => f.level === "block") ? "approved (e2e-weaken-approved)" : "ok") : "**fail**"} | ${integrity.findings.map((f) => `${f.level === "block" ? "**block**" : "warn"} \`${f.rule}\` ${f.file}${f.line ? `:${f.line}` : ""}: ${f.detail.slice(0, 140).replace(/\|/g, "\\|")}`).join("<br>")} |`);
   if (trace) gates.push(`| traceability | ${trace.ok ? "ok" : "**fail**"} | ${[...trace.uncovered.map((s) => `${s} has no test`), ...trace.untagged.map((t) => `untagged: ${t.file} › ${t.title}`), trace.changed.length ? `changed scenarios: ${trace.changed.join(", ")}` : ""].filter(Boolean).join("<br>")} |`);
   if (gates.length) L.push("| gate | result | details |", "|---|---|---|", ...gates, "");

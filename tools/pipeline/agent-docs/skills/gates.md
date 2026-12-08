@@ -43,7 +43,7 @@ bun run e2e:gap         # coverage gap: uses e2e/.coverage from step 2
 bun run e2e:integrity   # test integrity
 ```
 
-Coverage gap lists added admin/portal lines and new or changed API routes that no test executed. Add or extend a test until it is clean. Only if e2e truly cannot reach the code (for example a defensive branch), add label `e2e-not-needed` and a PR body line `e2e-not-needed: <reason>`.
+Coverage gap lists added admin/portal lines and new or changed API routes that no test executed (lines inside `catch` handlers are reported but not required). Add or extend a test until it is clean. Only if e2e truly cannot reach the code (for example a defensive branch), add label `e2e-not-needed` and a PR body line `e2e-not-needed: <reason>`.
 
 ## Never
 
