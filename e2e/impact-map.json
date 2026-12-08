@@ -1,0 +1,645 @@
+{
+ "version": 1,
+ "generatedAt": "2026-12-08T17:49:51.019Z",
+ "commit": "04f6415d02a279026e3f4a475b9840b34d025b5c",
+ "suiteMs": 23914,
+ "tests": {
+  "e2e/seed.spec.ts::seed": {
+   "file": "e2e/seed.spec.ts",
+   "title": "seed",
+   "durationMs": 125,
+   "scenarios": []
+  },
+  "e2e/tests/s1-admin-login.spec.ts::Letters > S1 Admin login: wrong password then correct login": {
+   "file": "e2e/tests/s1-admin-login.spec.ts",
+   "title": "S1 Admin login: wrong password then correct login",
+   "durationMs": 297,
+   "scenarios": [
+    "S1"
+   ]
+  },
+  "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal": {
+   "file": "e2e/tests/s2-publish-alice.spec.ts",
+   "title": "S2 Create and publish letter, Alice sees it in portal",
+   "durationMs": 5004,
+   "scenarios": [
+    "S2"
+   ]
+  },
+  "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients": {
+   "file": "e2e/tests/s3-connect-crm.spec.ts",
+   "title": "S3 Portal Alice connects CRM via OAuth and sees clients",
+   "durationMs": 487,
+   "scenarios": [
+    "S3"
+   ]
+  },
+  "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body": {
+   "file": "e2e/tests/s4-edit-published.spec.ts",
+   "title": "S4 Edit published letter re-renders and Alice sees new body",
+   "durationMs": 6807,
+   "scenarios": [
+    "S4"
+   ]
+  },
+  "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed": {
+   "file": "e2e/tests/s5-force-fail.spec.ts",
+   "title": "S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "durationMs": 5927,
+   "scenarios": [
+    "S5"
+   ]
+  },
+  "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter": {
+   "file": "e2e/tests/s6-bob-isolation.spec.ts",
+   "title": "S6 Bob cannot access Alice's letter",
+   "durationMs": 5267,
+   "scenarios": [
+    "S6"
+   ]
+  }
+ },
+ "files": {
+  "apps/admin/src/api.ts": [
+   "e2e/seed.spec.ts::seed",
+   "e2e/tests/s1-admin-login.spec.ts::Letters > S1 Admin login: wrong password then correct login",
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "apps/admin/src/App.tsx": [
+   "e2e/seed.spec.ts::seed",
+   "e2e/tests/s1-admin-login.spec.ts::Letters > S1 Admin login: wrong password then correct login",
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "apps/admin/src/Login.tsx": [
+   "e2e/seed.spec.ts::seed",
+   "e2e/tests/s1-admin-login.spec.ts::Letters > S1 Admin login: wrong password then correct login",
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "apps/admin/src/main.tsx": [
+   "e2e/seed.spec.ts::seed",
+   "e2e/tests/s1-admin-login.spec.ts::Letters > S1 Admin login: wrong password then correct login",
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "apps/admin/src/useSession.ts": [
+   "e2e/seed.spec.ts::seed",
+   "e2e/tests/s1-admin-login.spec.ts::Letters > S1 Admin login: wrong password then correct login",
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "apps/portal/src/api.ts": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "apps/portal/src/App.tsx": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "apps/portal/src/Login.tsx": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "apps/portal/src/main.tsx": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "apps/portal/src/useSession.ts": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ]
+ },
+ "lines": {
+  "apps/admin/src/api.ts": {
+   "executable": [
+    1,
+    2,
+    4,
+    5,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    14,
+    15,
+    16
+   ],
+   "hit": [
+    1,
+    2,
+    4,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    16
+   ]
+  },
+  "apps/admin/src/App.tsx": {
+   "executable": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    22,
+    24,
+    25,
+    26,
+    27,
+    28,
+    30,
+    31,
+    32,
+    34,
+    35,
+    36,
+    37,
+    38,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    48,
+    49,
+    50,
+    52,
+    53,
+    54,
+    57,
+    59,
+    60,
+    64,
+    66,
+    69,
+    71,
+    72,
+    80,
+    81,
+    83,
+    86,
+    87,
+    91,
+    96
+   ],
+   "hit": [
+    9,
+    10,
+    12,
+    13,
+    22,
+    24,
+    25,
+    26,
+    27,
+    28,
+    31,
+    34,
+    35,
+    36,
+    37,
+    38,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    48,
+    49,
+    52,
+    53,
+    57,
+    59,
+    60,
+    64,
+    66,
+    71,
+    80,
+    81,
+    86,
+    87,
+    91,
+    96
+   ]
+  },
+  "apps/admin/src/Login.tsx": {
+   "executable": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    15,
+    18,
+    24,
+    29
+   ],
+   "hit": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    15,
+    18,
+    24,
+    29
+   ]
+  },
+  "apps/admin/src/main.tsx": {
+   "executable": [
+    4
+   ],
+   "hit": [
+    4
+   ]
+  },
+  "apps/admin/src/useSession.ts": {
+   "executable": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    11,
+    12
+   ],
+   "hit": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    12
+   ]
+  },
+  "apps/portal/src/api.ts": {
+   "executable": [
+    1,
+    2,
+    4,
+    5,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    14,
+    15,
+    16
+   ],
+   "hit": [
+    1,
+    2,
+    4,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    16
+   ]
+  },
+  "apps/portal/src/App.tsx": {
+   "executable": [
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    24,
+    27,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    37,
+    38,
+    39,
+    40,
+    46,
+    47,
+    48,
+    52,
+    57,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    69,
+    72,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    82,
+    86,
+    89,
+    92,
+    96,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    108,
+    109
+   ],
+   "hit": [
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    24,
+    27,
+    29,
+    30,
+    31,
+    32,
+    34,
+    35,
+    37,
+    38,
+    39,
+    40,
+    46,
+    47,
+    48,
+    52,
+    57,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    72,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    82,
+    86,
+    89,
+    92,
+    96,
+    98,
+    99,
+    100,
+    101,
+    102,
+    104,
+    105,
+    108,
+    109
+   ]
+  },
+  "apps/portal/src/Login.tsx": {
+   "executable": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    15,
+    18,
+    24,
+    29
+   ],
+   "hit": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    18,
+    29
+   ]
+  },
+  "apps/portal/src/main.tsx": {
+   "executable": [
+    4
+   ],
+   "hit": [
+    4
+   ]
+  },
+  "apps/portal/src/useSession.ts": {
+   "executable": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    11,
+    12
+   ],
+   "hit": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    12
+   ]
+  }
+ },
+ "routes": {
+  "api GET /auth/me": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "api GET /crm/connection": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "api GET /inbox": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "api GET /inbox/:id": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "api GET /letters": [
+   "e2e/tests/s1-admin-login.spec.ts::Letters > S1 Admin login: wrong password then correct login",
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "api GET /users": [
+   "e2e/tests/s1-admin-login.spec.ts::Letters > S1 Admin login: wrong password then correct login",
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "api POST /auth/login": [
+   "e2e/tests/s1-admin-login.spec.ts::Letters > S1 Admin login: wrong password then correct login",
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "api POST /crm/connect": [
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients"
+  ],
+  "api POST /letters": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "api POST /letters/:id/publish": [
+   "e2e/tests/s2-publish-alice.spec.ts::Letters > S2 Create and publish letter, Alice sees it in portal",
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body",
+   "e2e/tests/s5-force-fail.spec.ts::Letters > S5 forceFail publish ends failed with Retry; Alice inbox shows failed",
+   "e2e/tests/s6-bob-isolation.spec.ts::Letters > S6 Bob cannot access Alice's letter"
+  ],
+  "api PUT /letters/:id": [
+   "e2e/tests/s4-edit-published.spec.ts::Letters > S4 Edit published letter re-renders and Alice sees new body"
+  ],
+  "crm GET /api/clients": [
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients"
+  ],
+  "crm GET /authorize": [
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients"
+  ],
+  "crm GET /login": [
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients"
+  ],
+  "crm POST /authorize": [
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients"
+  ],
+  "crm POST /login": [
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients"
+  ],
+  "crm POST /oauth/token": [
+   "e2e/tests/s3-connect-crm.spec.ts::Letters > S3 Portal Alice connects CRM via OAuth and sees clients"
+  ]
+ },
+ "allRoutes": {
+  "api": [
+   "DELETE /crm/connection",
+   "DELETE /letters/:id",
+   "GET /auth/me",
+   "GET /crm/connection",
+   "GET /health",
+   "GET /inbox",
+   "GET /inbox/:id",
+   "GET /letters",
+   "GET /letters/:id",
+   "GET /users",
+   "POST /auth/login",
+   "POST /auth/logout",
+   "POST /crm/connect",
+   "POST /letters",
+   "POST /letters/:id/publish",
+   "PUT /letters/:id"
+  ],
+  "crm": [
+   "GET /",
+   "GET /api/clients",
+   "GET /authorize",
+   "GET /health",
+   "GET /login",
+   "POST /authorize",
+   "POST /login",
+   "POST /logout",
+   "POST /oauth/token"
+  ]
+ }
+}
