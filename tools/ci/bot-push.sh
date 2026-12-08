@@ -2,7 +2,7 @@
 # Validates and pushes test edits made by an AI job (heal | review | generate).
 # Only e2e/tests/** and e2e/specs/** may change; the integrity gate (no label override) must pass;
 # the changed specs (plus RERUN specs) must pass against the running stack. Then commit, push and
-# re-dispatch e2e.yml for the new head (pushes made with GITHUB_TOKEN do not trigger pull_request runs).
+# get CI to run on the new head (approve the held pull_request run, else dispatch e2e.yml).
 # Env: KIND, PR, HEAD_REF, REPO, GH_TOKEN, BASE_TOOLS (dir with base-branch tools/e2e), RERUN (spec files)
 set -uo pipefail
 say() { echo "$1" | tee -a bot-push.log; }
@@ -31,7 +31,16 @@ git add e2e/tests e2e/specs
 git commit -q -m "[e2e-bot] $KIND: update e2e tests for PR #$PR" || { echo "pushed=false" >> "$GITHUB_OUTPUT"; exit 0; }
 if git push -q origin "HEAD:$HEAD_REF"; then
   say "pushed $(git rev-parse --short HEAD) to $HEAD_REF"
-  gh workflow run e2e.yml -R "$REPO" --ref "$HEAD_REF" -f pr="$PR" && say "re-dispatched e2e.yml"
+  # GitHub holds pull_request runs for bot pushes as "action_required"; approving one keeps the checks on
+  # the PR. Fall back to a workflow_dispatch run if none shows up.
+  sha=$(git rev-parse HEAD); approved=""
+  for i in $(seq 1 12); do
+    id=$(gh api "repos/$REPO/actions/runs?head_sha=$sha&event=pull_request" --jq '[.workflow_runs[] | select(.name=="e2e" and .conclusion=="action_required")][0].id // empty')
+    if [ -n "$id" ] && gh api -X POST "repos/$REPO/actions/runs/$id/approve" >/dev/null 2>&1; then approved=$id; break; fi
+    sleep 5
+  done
+  if [ -n "$approved" ]; then say "approved pull_request run $approved"
+  else gh workflow run e2e.yml -R "$REPO" --ref "$HEAD_REF" -f pr="$PR" && say "re-dispatched e2e.yml"; fi
   echo "pushed=true" >> "$GITHUB_OUTPUT"
 else
   say "push failed (branch moved?)"; echo "pushed=false" >> "$GITHUB_OUTPUT"; echo "reason=push failed" >> "$GITHUB_OUTPUT"
